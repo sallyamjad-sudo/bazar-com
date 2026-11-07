@@ -1,0 +1,11 @@
+
+services:
+  catalog:
+    build:
+      context: .
+      dockerfile: services/catalog/Dockerfile
+    container_name: bazar-catalog-compose
+    ports:
+      - "5001:5001"
+    volumes:
+      - ./data/catalog/catalog.db:/app/services/catalog/catalog.db
