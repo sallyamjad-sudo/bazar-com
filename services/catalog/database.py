@@ -9,6 +9,7 @@ def initialize_database():
     connection = sqlite3.connect(DB_PATH)
 
     try:
+        # Create books table
         connection.execute("""
             CREATE TABLE IF NOT EXISTS books (
                 id INTEGER PRIMARY KEY,
@@ -19,6 +20,19 @@ def initialize_database():
             )
         """)
 
+        # Create reservations table
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS reservations (
+                request_id TEXT PRIMARY KEY,
+                book_id INTEGER NOT NULL,
+                quantity INTEGER NOT NULL CHECK (quantity > 0),
+                status TEXT NOT NULL DEFAULT 'reserved',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (book_id) REFERENCES books(id)
+            )
+        """)
+
+        # Initial catalog data
         books = [
             (
                 1,

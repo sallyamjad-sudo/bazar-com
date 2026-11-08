@@ -1,12 +1,20 @@
 
 import os
-
 import requests
+
 from flask import Flask, jsonify, request
 
 app = Flask(__name__)
 
-CATALOG_URL = os.getenv("CATALOG_URL", "http://localhost:5001")
+CATALOG_URL = os.getenv(
+    "CATALOG_URL",
+    "http://localhost:5001"
+)
+
+ORDER_URL = os.getenv(
+    "ORDER_URL",
+    "http://localhost:5002"
+)
 
 
 # Health Check
@@ -67,5 +75,40 @@ def get_book(book_id):
         }), 503
 
 
+# Purchase a Book
+@app.route("/purchase", methods=["POST"])
+def purchase():
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return jsonify({
+            "error": "Invalid JSON body"
+        }), 400
+
+    try:
+        response = requests.post(
+            f"{ORDER_URL}/orders",
+            json=data,
+            timeout=10
+        )
+    except requests.exceptions.RequestException:
+        return jsonify({
+            "error": "Order service unavailable or result unknown"
+        }), 503
+
+    try:
+        result = response.json()
+    except ValueError:
+        return jsonify({
+            "error": "Invalid response from Order service"
+        }), 502
+
+    return jsonify(result), response.status_code
+
+
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=False)
+    app.run(
+        host="0.0.0.0",
+        port=5000,
+        debug=False
+    )

@@ -3,6 +3,7 @@ import os
 import sqlite3
 from pathlib import Path
 
+
 DEFAULT_DB_PATH = Path(__file__).resolve().parent / "orders.db"
 DB_PATH = os.getenv("ORDER_DB_PATH", str(DEFAULT_DB_PATH))
 
@@ -45,7 +46,13 @@ def init_db():
         connection.commit()
 
 
-def create_order(request_id, book_id, quantity, total_price, status="pending"):
+def create_order(
+    request_id,
+    book_id,
+    quantity,
+    total_price,
+    status="pending"
+):
     with get_connection() as connection:
         cursor = connection.execute(
             """
@@ -55,5 +62,36 @@ def create_order(request_id, book_id, quantity, total_price, status="pending"):
             """,
             (request_id, book_id, quantity, total_price, status)
         )
+
         connection.commit()
         return cursor.lastrowid
+
+
+def get_order_by_request_id(request_id):
+    with get_connection() as connection:
+        row = connection.execute(
+            """
+            SELECT *
+            FROM orders
+            WHERE request_id = ?
+            """,
+            (request_id,)
+        ).fetchone()
+
+        return dict(row) if row is not None else None
+
+
+def update_order_status(request_id, status):
+    with get_connection() as connection:
+        cursor = connection.execute(
+            """
+            UPDATE orders
+            SET status = ?
+            WHERE request_id = ?
+              AND status = 'pending'
+            """,
+            (status, request_id)
+        )
+
+        connection.commit()
+        return cursor.rowcount == 1
