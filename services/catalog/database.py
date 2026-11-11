@@ -58,7 +58,7 @@ def initialize_database():
             (
                 4,
                 "Cooking for the Impatient Undergrad",
-                "cooking",
+                "undergraduate school",
                 25.0,
                 10
             )

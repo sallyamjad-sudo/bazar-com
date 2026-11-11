@@ -17,8 +17,12 @@ def health_check():
 
 
 @app.route("/books", methods=["GET"])
-def search_books():
-    topic = request.args.get("topic", "").strip()
+@app.route("/search/<path:topic>", methods=["GET"])
+def search_books(topic=None):
+    if topic is None:
+        topic = request.args.get("topic", "").strip()
+    else:
+        topic = topic.strip()
 
     connection = sqlite3.connect(DB_PATH)
     connection.row_factory = sqlite3.Row
@@ -43,6 +47,7 @@ def search_books():
 
 
 @app.route("/books/<int:book_id>", methods=["GET"])
+@app.route("/info/<int:book_id>", methods=["GET"])
 def get_book_info(book_id):
     connection = sqlite3.connect(DB_PATH)
     connection.row_factory = sqlite3.Row

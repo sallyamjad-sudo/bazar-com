@@ -2,6 +2,7 @@
 import os
 import sqlite3
 import requests
+from uuid import uuid4
 
 from flask import Flask, jsonify, request
 
@@ -101,7 +102,7 @@ def complete_order(order):
 
     if response.status_code == 200:
         try:
-            update_order_status(
+            updated = update_order_status(
                 request_id,
                 "confirmed"
             )
@@ -122,6 +123,15 @@ def complete_order(order):
                 "request_id": request_id,
                 "status": "pending"
             }), 503
+
+        if updated:
+            try:
+                book = fetch_book(book_id)
+                book_name = book["title"] if book else f"ID {book_id}"
+            except (requests.RequestException, KeyError, TypeError):
+                book_name = f"ID {book_id}"
+
+            print(f"bought book {book_name}", flush=True)
 
         return jsonify({
             "message": "Order confirmed",
@@ -185,10 +195,32 @@ def complete_order(order):
 
 
 @app.route("/orders", methods=["POST"])
-def place_order():
+@app.route("/purchase/<int:item_id>", methods=["POST"])
+def place_order(item_id=None):
     data = request.get_json(silent=True)
 
-    if not isinstance(data, dict):
+    if item_id is not None:
+        if data is None:
+            if request.data:
+                return jsonify({
+                    "error": "Invalid JSON body"
+                }), 400
+            data = {}
+
+        if not isinstance(data, dict):
+            return jsonify({
+                "error": "Invalid JSON body"
+            }), 400
+
+        if "book_id" in data and data["book_id"] != item_id:
+            return jsonify({
+                "error": "Book ID does not match URL"
+            }), 400
+
+        data["book_id"] = item_id
+        data.setdefault("request_id", str(uuid4()))
+
+    elif not isinstance(data, dict):
         return jsonify({
             "error": "Invalid JSON body"
         }), 400

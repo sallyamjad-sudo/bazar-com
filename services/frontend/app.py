@@ -28,10 +28,13 @@ def health():
 
 # Get All Books / Search by Topic
 @app.route("/books", methods=["GET"])
-def get_books():
+@app.route("/search/<path:topic>", methods=["GET"])
+def get_books(topic=None):
     try:
         params = {}
-        topic = request.args.get("topic")
+
+        if topic is None:
+            topic = request.args.get("topic")
 
         if topic:
             params["topic"] = topic
@@ -53,6 +56,7 @@ def get_books():
 
 # Get Book Information by ID
 @app.route("/books/<int:book_id>", methods=["GET"])
+@app.route("/info/<int:book_id>", methods=["GET"])
 def get_book(book_id):
     try:
         response = requests.get(

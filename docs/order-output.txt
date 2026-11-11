@@ -1,0 +1,9 @@
+bazar-order-compose  |  * Serving Flask app 'app'
+bazar-order-compose  |  * Debug mode: off
+bazar-order-compose  | [31m[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.[0m
+bazar-order-compose  |  * Running on all addresses (0.0.0.0)
+bazar-order-compose  |  * Running on http://127.0.0.1:5002
+bazar-order-compose  |  * Running on http://172.20.0.3:5002
+bazar-order-compose  | [33mPress CTRL+C to quit[0m
+bazar-order-compose  | bought book How to get a good grade in DOS in 40 minutes a day
+bazar-order-compose  | 172.20.0.1 - - [11/Nov/2026 18:44:36] "POST /purchase/1 HTTP/1.1" 200 -
