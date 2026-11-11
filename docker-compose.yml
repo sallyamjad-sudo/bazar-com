@@ -7,8 +7,10 @@ services:
     container_name: bazar-catalog-compose
     ports:
       - "5001:5001"
+    environment:
+      CATALOG_DB_PATH: /app/data/catalog.db
     volumes:
-      - ./data/catalog/catalog.db:/app/services/catalog/catalog.db
+      - catalog_data:/app/data
 
   order:
     build:
@@ -19,8 +21,9 @@ services:
       - "5002:5002"
     environment:
       CATALOG_URL: http://catalog:5001
+      ORDER_DB_PATH: /app/data/orders.db
     volumes:
-      - ./data/order/orders.db:/app/services/order/orders.db
+      - order_data:/app/data
     depends_on:
       - catalog
 
@@ -37,3 +40,7 @@ services:
     depends_on:
       - catalog
       - order
+
+volumes:
+  catalog_data:
+  order_data:
