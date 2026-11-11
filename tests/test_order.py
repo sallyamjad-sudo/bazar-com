@@ -288,6 +288,54 @@ class OrderTests(unittest.TestCase):
             1
         )
 
+    @patch.object(order_app, "reserve_book")
+    @patch.object(order_app, "update_order_status")
+    def test_order_already_confirmed_by_another_request(
+        self, mock_update, mock_reserve
+    ):
+        request_id = "race-confirmed-001"
+
+        order_db.create_order(
+            request_id=request_id,
+            book_id=2,
+            quantity=1,
+            total_price=35.0,
+            status="pending"
+        )
+
+        pending_order = order_db.get_order_by_request_id(
+            request_id
+        )
+
+        mock_reserve.return_value = Mock(status_code=200)
+
+        def another_request_confirms(req_id, status):
+            order_db.update_order_status(req_id, status)
+            return False
+
+        mock_update.side_effect = another_request_confirms
+
+        with order_app.app.app_context():
+            response, status_code = order_app.complete_order(
+                pending_order
+            )
+
+        self.assertEqual(status_code, 200)
+        self.assertEqual(
+            response.get_json()["order"]["status"],
+            "confirmed"
+        )
+
+        saved_order = order_db.get_order_by_request_id(
+            request_id
+        )
+
+        self.assertEqual(saved_order["status"], "confirmed")
+
+        mock_reserve.assert_called_once_with(
+            2, 1, request_id
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

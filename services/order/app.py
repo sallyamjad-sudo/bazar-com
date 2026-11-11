@@ -101,13 +101,17 @@ def complete_order(order):
 
     if response.status_code == 200:
         try:
-            updated = update_order_status(
+            update_order_status(
                 request_id,
                 "confirmed"
             )
+
             confirmed_order = get_order_by_request_id(request_id)
 
-            if not updated or confirmed_order is None:
+            if (
+                confirmed_order is None
+                or confirmed_order["status"] != "confirmed"
+            ):
                 raise sqlite3.DatabaseError(
                     "Order confirmation could not be saved"
                 )
