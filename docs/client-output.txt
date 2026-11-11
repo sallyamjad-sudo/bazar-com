@@ -1,17 +1,59 @@
-]633;E;echo "Bazar.com - Execution Output";bec50f5a-c0d3-4320-8453-0e9ac314ab72]633;CBazar.com - Execution Output
+
+Bazar.com - Execution Output
 ============================
 
 1. Search Books - Distributed Systems
-{"books":[{"id":1,"price":40.0,"quantity":9,"title":"How to get a good grade in DOS in 40 minutes a day","topic":"distributed systems"},{"id":2,"price":35.0,"quantity":1,"title":"RPCs for Noobs","topic":"distributed systems"}]}
 
+{
+  "books": [
+    {
+      "id": 1,
+      "price": 40.0,
+      "quantity": 9,
+      "title": "How to get a good grade in DOS in 40 minutes a day",
+      "topic": "distributed systems"
+    },
+    {
+      "id": 2,
+      "price": 35.0,
+      "quantity": 1,
+      "title": "RPCs for Noobs",
+      "topic": "distributed systems"
+    }
+  ]
+}
 
 2. Book Information - Book ID 2
-{"id":2,"price":35.0,"quantity":1,"title":"RPCs for Noobs","topic":"distributed systems"}
 
+{
+  "id": 2,
+  "price": 35.0,
+  "quantity": 1,
+  "title": "RPCs for Noobs",
+  "topic": "distributed systems"
+}
 
 3. Confirmed Purchase - Order Service Logs
-bazar-order-compose  | bought book How to get a good grade in DOS in 40 minutes a day
-]633;E;echo;bec50f5a-c0d3-4320-8453-0e9ac314ab72]633;C
-4. Search Books - Undergraduate School
-{"books":[{"id":3,"price":35.0,"quantity":10,"title":"Xen and the Art of Surviving Undergraduate School","topic":"undergraduate school"},{"id":4,"price":25.0,"quantity":10,"title":"Cooking for the Impatient Undergrad","topic":"undergraduate school"}]}
 
+bazar-order-compose | bought book How to get a good grade in DOS in 40 minutes a day
+
+4. Search Books - Undergraduate School
+
+{
+  "books": [
+    {
+      "id": 3,
+      "price": 35.0,
+      "quantity": 10,
+      "title": "Xen and the Art of Surviving Undergraduate School",
+      "topic": "undergraduate school"
+    },
+    {
+      "id": 4,
+      "price": 25.0,
+      "quantity": 10,
+      "title": "Cooking for the Impatient Undergrad",
+      "topic": "undergraduate school"
+    }
+  ]
+}
