@@ -1,214 +1,325 @@
-# Bazar.com - API Contract
+
+# Bazar.com — API Contract
 
 ## 1. Overview
 
-Bazar.com consists of three microservices:
+Bazar.com is a two-tier online bookstore consisting of three independent microservices:
 
-- Frontend Service: Receives client requests and communicates with the other services.
-- Catalog Service: Stores book information and manages inventory.
-- Order Service: Processes purchase requests and records orders.
+- **Frontend Service:** Port 5000
+- **Catalog Service:** Port 5001
+- **Order Service:** Port 5002
 
-The services communicate using REST APIs over HTTP.
-Requests and responses use JSON.
+Services communicate using HTTP REST APIs and JSON.
+
+The Frontend Service handles client requests. The Catalog Service manages book information and inventory. The Order Service processes purchases and maintains persistent order records.
 
 ## 2. Catalog Service
 
+Base URL: `http://localhost:5001`
+
 ### 2.1 Search Books
 
-Method: GET
+**Method:** GET
 
-Endpoint: /books?topic={topic}
-
-Description:
-Returns books matching the requested topic.
-
-Success Response: 200 OK
+**Endpoints:**
+- `/search/{topic}`
+- `/books?topic={topic}`
+- `/books` — returns all books
 
 Example:
 
+```http
+GET /search/distributed%20systems
+```
+
+**Success:** `200 OK`
+
+```json
 {
   "books": [
     {
       "id": 1,
+      "title": "How to get a good grade in DOS in 40 minutes a day",
+      "topic": "distributed systems",
+      "price": 40.0,
+      "quantity": 9
+    },
+    {
+      "id": 2,
       "title": "RPCs for Noobs",
       "topic": "distributed systems",
-      "price": 30.0,
-      "quantity": 10
+      "price": 35.0,
+      "quantity": 1
     }
   ]
 }
+```
 
-If no books match the topic, the service returns:
+The returned quantities reflect the current inventory and may change after purchases or updates.
 
-{
-  "books": []
-}
+If no books match, the response contains an empty `books` array.
 
 ### 2.2 Get Book Information
 
-Method: GET
+**Method:** GET
 
-Endpoint: /books/{id}
-
-Description:
-Returns information about a specific book.
-
-Success Response: 200 OK
+**Endpoints:**
+- `/info/{book_id}`
+- `/books/{book_id}`
 
 Example:
 
+```http
+GET /info/2
+```
+
+**Success:** `200 OK`
+
+```json
 {
-  "id": 1,
+  "id": 2,
   "title": "RPCs for Noobs",
   "topic": "distributed systems",
-  "price": 30.0,
-  "quantity": 10
+  "price": 35.0,
+  "quantity": 1
 }
+```
 
-Error Response: 404 Not Found
+**Error:** `404 Not Found`
 
+```json
 {
   "error": "Book not found"
 }
+```
 
 ### 2.3 Update Book Information
 
-Method: PATCH
+**Method:** PATCH
 
-Endpoint: /books/{id}
+**Endpoint:** `/books/{book_id}`
 
-Description:
-Updates the price or available quantity of a book.
+Updates the book's price and/or available quantity.
 
-Example Request:
+Example request:
 
+```json
 {
   "price": 35.0,
-  "quantity": 8
+  "quantity": 10
 }
+```
 
-Success Response: 200 OK
+**Success:** `200 OK`, returning the updated book.
 
-Error Responses:
-- 400 Bad Request: Invalid price or quantity.
-- 404 Not Found: Book does not exist.
+**Errors:**
+- `400 Bad Request` — Invalid price, quantity, or JSON body
+- `404 Not Found` — Book not found
 
-### 2.4 Purchase Inventory Operation
+Prices must be non-negative, and quantities must be non-negative integers.
 
-Method: POST
+### 2.4 Reserve Inventory
 
-Endpoint: /books/{id}/reserve
+**Method:** POST
 
-Description:
-Atomically decreases the available quantity by one when stock is available.
+**Endpoint:** `/books/{book_id}/reserve`
 
-Success Response: 200 OK
+Example request:
 
+```json
 {
-  "book_id": 1,
+  "request_id": "purchase-001",
+  "quantity": 1
+}
+```
+
+**Success:** `200 OK`
+
+```json
+{
+  "book_id": 2,
   "status": "reserved",
   "remaining_quantity": 9
 }
+```
 
-Error Responses:
-- 404 Not Found: Book does not exist.
-- 409 Conflict: Book is out of stock.
+If the same reservation is repeated with the same `request_id` and matching book and quantity, the service returns `already_reserved` without deducting inventory again.
 
-The inventory update must be atomic to prevent overselling during concurrent requests.
+**Errors:**
+- `400 Bad Request` — Invalid quantity or request identifier
+- `404 Not Found` — Book not found
+- `409 Conflict` — Insufficient stock or conflicting request identifier
+- `500 Internal Server Error` — Database operation failed
+
+The Catalog Service uses an SQLite transaction to protect inventory updates against concurrent purchases.
+
+For compatibility, requests without a body reserve one copy without a request identifier.
 
 ## 3. Order Service
 
+Base URL: `http://localhost:5002`
+
 ### 3.1 Purchase a Book
 
-Method: POST
+**Method:** POST
 
-Endpoint: /orders
+**Endpoints:**
+- `/purchase/{book_id}`
+- `/orders`
 
-Description:
-Processes a purchase request for one copy of a book.
+The `/purchase/{book_id}` endpoint supports purchasing one copy without providing a JSON body.
 
-Example Request:
+Example:
 
+```http
+POST /purchase/2
+```
+
+A unique request identifier is generated automatically when none is supplied.
+
+The `/orders` endpoint accepts a JSON body containing the request identifier, book ID, and quantity.
+
+Example:
+
+```json
 {
-  "book_id": 1
+  "request_id": "purchase-002",
+  "book_id": 2,
+  "quantity": 1
 }
+```
 
-Success Response: 201 Created
+**Success:** `200 OK`
 
+Example response:
+
+```json
 {
-  "order_id": 1,
-  "book_id": 1,
-  "status": "completed"
+  "message": "Order confirmed",
+  "order": {
+    "id": 8,
+    "request_id": "purchase-002",
+    "book_id": 2,
+    "quantity": 1,
+    "total_price": 35.0,
+    "status": "confirmed",
+    "created_at": "2026-11-11 18:08:59"
+  }
 }
+```
 
-Error Responses:
-- 400 Bad Request: Invalid book ID.
-- 404 Not Found: Book does not exist.
-- 409 Conflict: Book is out of stock.
-- 503 Service Unavailable: Catalog Service is unavailable.
+The Order ID, request identifier, timestamp, and price depend on the actual transaction.
+
+**Errors:**
+- `400 Bad Request` — Invalid request data
+- `404 Not Found` — Book not found
+- `409 Conflict` — Insufficient stock or conflicting request identifier
+- `503 Service Unavailable` — Service unavailable or purchase result uncertain
 
 ### 3.2 Purchase Workflow
 
-1. The Order Service receives a purchase request.
-2. The Order Service requests an atomic inventory decrement
-   from the Catalog Service.
-3. If the book is out of stock, the purchase is rejected.
-4. If the inventory decrement succeeds, the Order Service
-   records the purchase in persistent storage.
-5. The Order Service returns the purchase result.
+1. Validate the purchase request.
+2. Check whether the request identifier already exists.
+3. Retrieve the selected book from Catalog.
+4. Create an order with `pending` status.
+5. Request an atomic inventory reservation from Catalog.
+6. Update the order to `confirmed` when reservation succeeds.
+7. Mark the order `rejected` when the book is unavailable.
+8. Return the purchase result to the client.
 
-### 3.3 Consistency Considerations
+Order records are stored persistently using SQLite.
 
-Inventory updates must be atomic.
+### 3.3 Concurrency and Recovery
 
-If inventory is decremented but order recording fails,
-the system must handle the inconsistency.
+The Order Service uses unique request identifiers to avoid creating duplicate orders.
 
-A recovery or compensation mechanism will be defined
-during implementation.
+The Catalog Service also records reservation identifiers, preventing a repeated request from deducting stock twice.
+
+When the Catalog Service is unavailable or the reservation result is unknown, the order may remain `pending`. The client can retry using the same request identifier.
+
+Recovery is supported through retries; it is not an automatic background process.
+
+### 3.4 Purchase Logging
+
+When an order is confirmed for the first time, the Order Service prints a log message such as:
+
+```text
+bought book RPCs for Noobs
+```
+
+Repeated requests for already confirmed orders do not produce another purchase log message.
 
 ## 4. Frontend Service
 
-The Frontend Service is the entry point for client requests.
+Base URL: `http://localhost:5000`
+
+The Frontend Service forwards client requests to the appropriate backend microservice.
 
 ### 4.1 Search Books
 
-Method: GET
+**Method:** GET
 
-Endpoint: /search?topic={topic}
+**Endpoints:**
+- `/search/{topic}`
+- `/books?topic={topic}`
+- `/books`
 
-Description:
-Forwards the search request to the Catalog Service
-and returns the matching books.
+The Frontend forwards search requests to Catalog and returns the book results.
 
 ### 4.2 Get Book Information
 
-Method: GET
+**Method:** GET
 
-Endpoint: /info/{id}
+**Endpoints:**
+- `/info/{book_id}`
+- `/books/{book_id}`
 
-Description:
-Retrieves information about a book from the Catalog Service.
+The Frontend retrieves the selected book from Catalog.
 
 ### 4.3 Purchase a Book
 
-Method: POST
+**Method:** POST
 
-Endpoint: /purchase
+**Endpoint:** `/purchase`
 
-Example Request:
+Example request:
 
+```json
 {
-  "book_id": 1
+  "request_id": "frontend-purchase-001",
+  "book_id": 1,
+  "quantity": 1
 }
+```
 
-Description:
-Forwards the purchase request to the Order Service
-and returns the purchase result.
+The Frontend forwards the request to the Order Service and returns its response and HTTP status.
 
 ### 4.4 Service Communication
 
-Client -> Frontend Service
-Frontend Service -> Catalog Service (search and info)
-Frontend Service -> Order Service (purchase)
-Order Service -> Catalog Service (inventory operations)
+```text
+Client
+  |
+  v
+Frontend Service (5000)
+  |                  |
+  v                  v
+Catalog (5001)     Order (5002)
+  ^                  |
+  |__________________|
+```
+
+The Order Service communicates with Catalog to retrieve book details and reserve inventory.
+
+## 5. Persistence and Deployment
+
+Each microservice runs in its own Docker container.
+
+Docker Compose manages service startup and internal networking.
+
+The Catalog and Order Services store their data in separate SQLite databases, persisted through bind mounts.
+
+The services can be accessed from the host using ports 5000, 5001, and 5002.
+
+For deployment instructions and examples, see `README.md`.
+
+For actual execution results, see `docs/client-output.txt` and `docs/order-output.txt`.
