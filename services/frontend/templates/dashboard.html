@@ -1,0 +1,287 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>System Dashboard | Bazar.com</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+    <script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>
+</head>
+<body>
+
+    <header class="dashboard-header">
+        <nav class="container navbar">
+            <a href="/" class="logo">
+                <span class="logo-icon">✦</span>
+                Bazar<span>.com</span>
+            </a>
+
+            <div class="nav-links">
+                <a href="/">Bookstore</a>
+                <a href="/dashboard" class="active">System Dashboard</a>
+            </div>
+
+            <div class="header-status">
+                <span class="status-dot" id="overall-dot"></span>
+                <span id="overall-status">Checking systems...</span>
+            </div>
+        </nav>
+    </header>
+
+    <main class="container">
+
+        <section class="dashboard-intro">
+            <div>
+                <span class="eyebrow">SYSTEM OBSERVABILITY</span>
+                <h1>System Overview<span>.</span></h1>
+                <p>
+                    Real-time monitoring of Bazar.com's distributed
+                    microservice architecture.
+                </p>
+            </div>
+
+            <button id="refresh-button" class="refresh-button" type="button">
+                ↻ Refresh Status
+            </button>
+        </section>
+
+        <section class="overview-grid">
+            <article class="overview-card">
+                <div class="overview-label">Total Microservices</div>
+                <div class="overview-value">03</div>
+                <div class="overview-caption">Independent Flask services</div>
+            </article>
+
+            <article class="overview-card">
+                <div class="overview-label">Healthy Services</div>
+                <div class="overview-value" id="healthy-count">--</div>
+                <div class="overview-caption" id="healthy-caption">
+                    Checking service availability
+                </div>
+            </article>
+
+            <article class="overview-card">
+                <div class="overview-label">Average Response Time</div>
+                <div class="overview-value" id="average-latency">--</div>
+                <div class="overview-caption">Health-check latency</div>
+            </article>
+
+            <article class="overview-card highlight-card">
+                <div class="overview-label">Architecture</div>
+                <div class="overview-value architecture-value">2-Tier</div>
+                <div class="overview-caption">REST-based microservices</div>
+            </article>
+        </section>
+
+        <section class="services-section">
+            <div class="section-heading">
+                <div>
+                    <span class="eyebrow">LIVE SERVICE HEALTH</span>
+                    <h2>Microservice Status<span>.</span></h2>
+                    <p>Monitoring service health and response times.</p>
+                </div>
+                <div class="last-updated">
+                    Last checked: <span id="last-updated">Never</span>
+                </div>
+            </div>
+
+            <div class="services-grid">
+
+                <article class="service-card" id="service-frontend">
+                    <div class="service-card-top">
+                        <span class="service-icon">◈</span>
+                        <span class="service-badge checking" id="frontend-badge">
+                            Checking
+                        </span>
+                    </div>
+
+                    <h3>Frontend Service</h3>
+                    <p>API Gateway and web interface</p>
+
+                    <div class="service-details">
+                        <div>
+                            <span>Internal Port</span>
+                            <strong>5000</strong>
+                        </div>
+                        <div>
+                            <span>Response Time</span>
+                            <strong id="frontend-latency">--</strong>
+                        </div>
+                        <div>
+                            <span>Health Check</span>
+                            <strong>/health</strong>
+                        </div>
+                    </div>
+                </article>
+
+                <article class="service-card" id="service-catalog">
+                    <div class="service-card-top">
+                        <span class="service-icon">▤</span>
+                        <span class="service-badge checking" id="catalog-badge">
+                            Checking
+                        </span>
+                    </div>
+
+                    <h3>Catalog Service</h3>
+                    <p>Book catalog and inventory management</p>
+
+                    <div class="service-details">
+                        <div>
+                            <span>Internal Port</span>
+                            <strong>5001</strong>
+                        </div>
+                        <div>
+                            <span>Response Time</span>
+                            <strong id="catalog-latency">--</strong>
+                        </div>
+                        <div>
+                            <span>Health Check</span>
+                            <strong>/health</strong>
+                        </div>
+                    </div>
+                </article>
+
+                <article class="service-card" id="service-order">
+                    <div class="service-card-top">
+                        <span class="service-icon">◇</span>
+                        <span class="service-badge checking" id="order-badge">
+                            Checking
+                        </span>
+                    </div>
+
+                    <h3>Order Service</h3>
+                    <p>Purchase processing and order persistence</p>
+
+                    <div class="service-details">
+                        <div>
+                            <span>Internal Port</span>
+                            <strong>5002</strong>
+                        </div>
+                        <div>
+                            <span>Response Time</span>
+                            <strong id="order-latency">--</strong>
+                        </div>
+                        <div>
+                            <span>Health Check</span>
+                            <strong>/health</strong>
+                        </div>
+                    </div>
+                </article>
+
+            </div>
+        </section>
+
+        <section class="architecture-section">
+            <div class="section-heading">
+                <div>
+                    <span class="eyebrow">HOW IT ALL CONNECTS</span>
+                    <h2>System Architecture<span>.</span></h2>
+                </div>
+            </div>
+
+            <div class="architecture-panel">
+                <div class="architecture-flow">
+                    <div class="architecture-node client-node">
+                        <span class="node-icon">◎</span>
+                        <strong>Client</strong>
+                        <small>Browser / HTTP</small>
+                    </div>
+
+                    <div class="architecture-arrow">→</div>
+
+                    <div class="architecture-node frontend-node">
+                        <span class="node-icon">◈</span>
+                        <strong>Frontend</strong>
+                        <small>Port 5000</small>
+                    </div>
+
+                    <div class="architecture-arrow">→</div>
+
+                    <div class="architecture-backend">
+                        <div class="architecture-node">
+                            <span class="node-icon">▤</span>
+                            <strong>Catalog</strong>
+                            <small>Port 5001</small>
+                        </div>
+
+                        <div class="architecture-node">
+                            <span class="node-icon">◇</span>
+                            <strong>Order</strong>
+                            <small>Port 5002</small>
+                        </div>
+                    </div>
+                </div>
+
+                <p class="architecture-note">
+                    Search and info requests: Client → Frontend → Catalog.
+                    Purchase requests: Client → Frontend → Order → Catalog.
+                    Services communicate using HTTP REST and JSON.
+                </p>
+            </div>
+        </section>
+
+        <section class="concurrency-section">
+            <div class="section-heading">
+                <div>
+                    <span class="eyebrow">STRESS TEST RESULTS</span>
+                    <h2>Concurrency Demo<span>.</span></h2>
+                    <p>
+                        Verified results from an isolated 50-request
+                        purchase stress test.
+                    </p>
+                </div>
+
+                <span class="demo-label">RECORDED TEST RESULTS</span>
+            </div>
+
+            <div class="concurrency-panel">
+                <div class="test-stats">
+                    <div>
+                        <span>Total Requests</span>
+                        <strong>50</strong>
+                    </div>
+                    <div>
+                        <span>Confirmed</span>
+                        <strong class="success-text">10</strong>
+                    </div>
+                    <div>
+                        <span>Rejected</span>
+                        <strong>40</strong>
+                    </div>
+                    <div>
+                        <span>Final Stock</span>
+                        <strong>0</strong>
+                    </div>
+                </div>
+
+                <div class="result-bar">
+                    <div class="result-success"></div>
+                    <div class="result-rejected"></div>
+                </div>
+
+                <div class="result-legend">
+                    <span><i class="legend-dot success-dot"></i> 20% confirmed</span>
+                    <span><i class="legend-dot rejected-dot"></i> 80% rejected</span>
+                </div>
+
+                <div class="test-footer">
+                    <div class="test-success">
+                        ✓ PASS — NO OVERSELLING
+                    </div>
+                    <span>Execution time: 2.65 seconds</span>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="dashboard-footer">
+        <div class="container footer-inner">
+            <span>© 2026 Bazar.com</span>
+            <span>Distributed & Operating Systems Lab</span>
+        </div>
+    </footer>
+
+</body>
+</html>

@@ -1,5 +1,6 @@
 
 import os
+import time
 import requests
 
 from flask import Flask, jsonify, request, render_template
@@ -11,6 +12,12 @@ app = Flask(__name__)
 @app.route("/", methods=["GET"])
 def home():
     return render_template("index.html")
+
+
+# System Monitoring Dashboard
+@app.route("/dashboard", methods=["GET"])
+def dashboard():
+    return render_template("dashboard.html")
 
 
 CATALOG_URL = os.getenv(
@@ -30,6 +37,54 @@ def health():
     return jsonify({
         "service": "frontend",
         "status": "healthy"
+    }), 200
+
+
+# Live Health Monitoring API
+@app.route("/api/system-health", methods=["GET"])
+def system_health():
+    services = {
+        "frontend": "http://127.0.0.1:5000",
+        "catalog": CATALOG_URL,
+        "order": ORDER_URL
+    }
+
+    results = {}
+
+    for name, base_url in services.items():
+        start = time.perf_counter()
+
+        try:
+            response = requests.get(
+                f"{base_url}/health",
+                timeout=2
+            )
+
+            latency_ms = round(
+                (time.perf_counter() - start) * 1000,
+                2
+            )
+
+            data = response.json()
+
+            healthy = (
+                response.status_code == 200
+                and data.get("status") == "healthy"
+            )
+
+            results[name] = {
+                "status": "online" if healthy else "offline",
+                "latency_ms": latency_ms if healthy else None
+            }
+
+        except (requests.exceptions.RequestException, ValueError):
+            results[name] = {
+                "status": "offline",
+                "latency_ms": None
+            }
+
+    return jsonify({
+        "services": results
     }), 200
 
 
