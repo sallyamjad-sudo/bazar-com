@@ -10,6 +10,20 @@ services:
     volumes:
       - ./data/catalog/catalog.db:/app/services/catalog/catalog.db
 
+  order:
+    build:
+      context: .
+      dockerfile: services/order/Dockerfile
+    container_name: bazar-order-compose
+    ports:
+      - "5002:5002"
+    environment:
+      CATALOG_URL: http://catalog:5001
+    volumes:
+      - ./data/order/orders.db:/app/services/order/orders.db
+    depends_on:
+      - catalog
+
   frontend:
     build:
       context: .
@@ -19,5 +33,7 @@ services:
       - "5000:5000"
     environment:
       CATALOG_URL: http://catalog:5001
+      ORDER_URL: http://order:5002
     depends_on:
       - catalog
+      - order
