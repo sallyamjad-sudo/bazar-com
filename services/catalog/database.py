@@ -1,8 +1,10 @@
 
+import os
 import sqlite3
 from pathlib import Path
 
-DB_PATH = Path(__file__).parent / "catalog.db"
+DEFAULT_DB_PATH = Path(__file__).parent / "catalog.db"
+DB_PATH = Path(os.getenv("CATALOG_DB_PATH", str(DEFAULT_DB_PATH)))
 
 
 def initialize_database():
