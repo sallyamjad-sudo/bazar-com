@@ -174,3 +174,51 @@ The project uses Git and GitHub for version control. Changes are implemented on 
 ## Course
 
 **Distributed and Operating Systems — Fall 2026**
+
+
+## Concurrency Demo
+
+This demo verifies that Bazar.com prevents overselling when multiple customers purchase the same book simultaneously.
+
+It uses three isolated Docker containers and separate SQLite volumes, without affecting the main application's data.
+
+### Run the demo
+
+From the project root:
+
+```bash
+docker compose -p bazar-demo -f docker-compose.demo.yml up -d --build
+```
+
+Verify that book 1 has an initial stock of 10:
+
+```bash
+curl http://localhost:5100/info/1
+```
+
+Run 50 concurrent purchase requests:
+
+```bash
+python3 tests/concurrency_demo.py
+```
+
+### Expected results
+
+- Total requests: 50
+- Successful purchases: 10
+- Rejected purchases: 40
+- Other errors: 0
+- Final stock: 0
+- Result: PASS - NO OVERSELLING!
+
+The actual output from a successful run is available in `docs/concurrency-demo-output.txt`.
+
+### Reset the demo
+
+To reset the demo environment for another run:
+
+```bash
+docker compose -p bazar-demo -f docker-compose.demo.yml down --volumes
+```
+
+**Note:** This command removes only the isolated demo containers and volumes. Do not run `down --volumes` against the main application's Docker Compose configuration.

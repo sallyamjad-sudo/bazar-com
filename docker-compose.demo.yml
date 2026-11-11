@@ -1,0 +1,46 @@
+
+services:
+  catalog:
+    build:
+      context: .
+      dockerfile: services/catalog/Dockerfile
+    container_name: bazar-demo-catalog
+    ports:
+      - "5101:5001"
+    environment:
+      CATALOG_DB_PATH: /app/data/catalog.db
+    volumes:
+      - demo_catalog_data:/app/data
+
+  order:
+    build:
+      context: .
+      dockerfile: services/order/Dockerfile
+    container_name: bazar-demo-order
+    ports:
+      - "5102:5002"
+    environment:
+      CATALOG_URL: http://catalog:5001
+      ORDER_DB_PATH: /app/data/orders.db
+    volumes:
+      - demo_order_data:/app/data
+    depends_on:
+      - catalog
+
+  frontend:
+    build:
+      context: .
+      dockerfile: services/frontend/Dockerfile
+    container_name: bazar-demo-frontend
+    ports:
+      - "5100:5000"
+    environment:
+      CATALOG_URL: http://catalog:5001
+      ORDER_URL: http://order:5002
+    depends_on:
+      - catalog
+      - order
+
+volumes:
+  demo_catalog_data:
+  demo_order_data:

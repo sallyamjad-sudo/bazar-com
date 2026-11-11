@@ -1,0 +1,22 @@
+
+=======================================================
+BAZAR.COM - CONCURRENCY STRESS TEST
+=======================================================
+Book ID: 1
+Initial stock: 10
+Concurrent requests: 50
+
+Sending concurrent purchase requests...
+
+=======================================================
+RESULTS
+=======================================================
+Total requests:       50
+Successful purchases: 10
+Rejected purchases:   40
+Other errors:         0
+Initial stock:        10
+Final stock:          0
+Execution time:       2.65 seconds
+
+PASS - NO OVERSELLING!
