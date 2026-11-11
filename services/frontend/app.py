@@ -2,9 +2,16 @@
 import os
 import requests
 
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, render_template
 
 app = Flask(__name__)
+
+
+# Bookstore Web Interface
+@app.route("/", methods=["GET"])
+def home():
+    return render_template("index.html")
+
 
 CATALOG_URL = os.getenv(
     "CATALOG_URL",
