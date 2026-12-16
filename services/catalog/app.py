@@ -1,18 +1,35 @@
-
+import os
 import sqlite3
 
 from flask import Flask, jsonify, request
 from database import DB_PATH, initialize_database
+from replication import register_replication
 
 
 app = Flask(__name__)
+
+# Catalog replication configuration
+CATALOG_ROLE = os.getenv("CATALOG_ROLE", "primary")
+
+
+# Protect replica from direct inventory writes
+@app.before_request
+def protect_replica():
+    if (
+        CATALOG_ROLE == "replica"
+        and request.endpoint in ("update_book", "reserve_book")
+    ):
+        return jsonify({
+            "error": "Write requests must be sent to the primary catalog"
+        }), 403
 
 
 @app.route("/health", methods=["GET"])
 def health_check():
     return jsonify({
         "service": "catalog",
-        "status": "healthy"
+        "status": "healthy",
+        "role": CATALOG_ROLE
     }), 200
 
 
@@ -59,7 +76,9 @@ def get_book_info(book_id):
         ).fetchone()
 
         if row is None:
-            return jsonify({"error": "Book not found"}), 404
+            return jsonify({
+                "error": "Book not found"
+            }), 404
 
         return jsonify(dict(row)), 200
 
@@ -72,7 +91,9 @@ def update_book(book_id):
     data = request.get_json(silent=True)
 
     if not isinstance(data, dict) or not data:
-        return jsonify({"error": "Invalid JSON body"}), 400
+        return jsonify({
+            "error": "Invalid JSON body"
+        }), 400
 
     if any(key not in ("price", "quantity") for key in data):
         return jsonify({
@@ -87,13 +108,17 @@ def update_book(book_id):
             or not isinstance(price, (int, float))
             or not 0 <= price < float("inf")
         ):
-            return jsonify({"error": "Invalid price"}), 400
+            return jsonify({
+                "error": "Invalid price"
+            }), 400
 
     if "quantity" in data:
         quantity = data["quantity"]
 
         if type(quantity) is not int or quantity < 0:
-            return jsonify({"error": "Invalid quantity"}), 400
+            return jsonify({
+                "error": "Invalid quantity"
+            }), 400
 
     connection = sqlite3.connect(DB_PATH)
     connection.row_factory = sqlite3.Row
@@ -105,7 +130,9 @@ def update_book(book_id):
         ).fetchone()
 
         if existing is None:
-            return jsonify({"error": "Book not found"}), 404
+            return jsonify({
+                "error": "Book not found"
+            }), 404
 
         fields = []
         values = []
@@ -145,25 +172,37 @@ def reserve_book(book_id):
     # Support old requests with an empty body
     if data is None:
         if request.data and not request.is_json:
-            return jsonify({"error": "Invalid JSON body"}), 400
+            return jsonify({
+                "error": "Invalid JSON body"
+            }), 400
+
         if request.is_json and request.data:
-            return jsonify({"error": "Invalid JSON body"}), 400
+            return jsonify({
+                "error": "Invalid JSON body"
+            }), 400
+
         data = {}
 
     if not isinstance(data, dict):
-        return jsonify({"error": "Invalid JSON body"}), 400
+        return jsonify({
+            "error": "Invalid JSON body"
+        }), 400
 
     quantity = data.get("quantity", 1)
     request_id = data.get("request_id")
 
     # Validate quantity
     if type(quantity) is not int or quantity <= 0:
-        return jsonify({"error": "Invalid quantity"}), 400
+        return jsonify({
+            "error": "Invalid quantity"
+        }), 400
 
     # Validate request ID when provided
     if request_id is not None:
         if not isinstance(request_id, str) or not request_id.strip():
-            return jsonify({"error": "Invalid request_id"}), 400
+            return jsonify({
+                "error": "Invalid request_id"
+            }), 400
 
         request_id = request_id.strip()
 
@@ -267,7 +306,10 @@ def reserve_book(book_id):
 
     except sqlite3.Error:
         connection.rollback()
-        app.logger.exception("Inventory reservation failed")
+
+        app.logger.exception(
+            "Inventory reservation failed"
+        )
 
         return jsonify({
             "error": "Database operation failed"
@@ -277,6 +319,24 @@ def reserve_book(book_id):
         connection.close()
 
 
+# Register replication endpoints and synchronization hooks
+register_replication(
+    app,
+    CATALOG_ROLE,
+    lambda: DB_PATH
+)
+
+
 if __name__ == "__main__":
     initialize_database()
-    app.run(host="0.0.0.0", port=5001, debug=True)
+
+    print(
+        f"Starting Catalog Service - Role: {CATALOG_ROLE}",
+        flush=True
+    )
+
+    app.run(
+        host="0.0.0.0",
+        port=5001,
+        debug=False
+    )

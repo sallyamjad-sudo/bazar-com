@@ -1,4 +1,3 @@
-
 services:
   catalog:
     build:
@@ -9,8 +8,28 @@ services:
       - "5001:5001"
     environment:
       CATALOG_DB_PATH: /app/data/catalog.db
+      CATALOG_ROLE: primary
+      CATALOG_REPLICA_URL: http://catalog-replica:5001
+      CATALOG_REPLICATION_TOKEN: ${CATALOG_REPLICATION_TOKEN:-catalog-lab2-local}
     volumes:
       - catalog_data:/app/data
+
+  catalog-replica:
+    build:
+      context: .
+      dockerfile: services/catalog/Dockerfile
+    container_name: bazar-catalog-replica
+    ports:
+      - "5003:5001"
+    environment:
+      CATALOG_DB_PATH: /app/data/catalog.db
+      CATALOG_ROLE: replica
+      CATALOG_PRIMARY_URL: http://catalog:5001
+      CATALOG_REPLICATION_TOKEN: ${CATALOG_REPLICATION_TOKEN:-catalog-lab2-local}
+    volumes:
+      - catalog_replica_data:/app/data
+    depends_on:
+      - catalog
 
   order:
     build:
@@ -43,4 +62,5 @@ services:
 
 volumes:
   catalog_data:
+  catalog_replica_data:
   order_data:
