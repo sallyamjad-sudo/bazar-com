@@ -1,4 +1,3 @@
-
 import os
 import sqlite3
 from pathlib import Path
@@ -34,7 +33,7 @@ def initialize_database():
             )
         """)
 
-        # Initial catalog data
+        # Initial catalog data - Lab 1 and Lab 2
         books = [
             (
                 1,
@@ -63,9 +62,33 @@ def initialize_database():
                 "undergraduate school",
                 25.0,
                 10
+            ),
+
+            # New books - Lab 2
+            (
+                5,
+                "How to finish Project 3 on time",
+                "distributed systems",
+                45.0,
+                10
+            ),
+            (
+                6,
+                "Why theory classes are so hard.",
+                "undergraduate school",
+                35.0,
+                10
+            ),
+            (
+                7,
+                "Spring in the Pioneer Valley",
+                "undergraduate school",
+                25.0,
+                10
             )
         ]
 
+        # Insert missing books without overwriting existing data
         connection.executemany("""
             INSERT OR IGNORE INTO books
             (id, title, topic, price, quantity)

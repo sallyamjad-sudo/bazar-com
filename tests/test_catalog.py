@@ -47,7 +47,7 @@ class CatalogTests(unittest.TestCase):
         response = self.client.get("/books?topic=distributed")
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.json["books"]), 2)
+        self.assertEqual(len(response.json["books"]), 3)
 
     def test_get_existing_book(self):
         response = self.client.get("/books/2")
