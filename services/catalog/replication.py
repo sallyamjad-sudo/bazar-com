@@ -21,6 +21,15 @@ def register_replication(app, role, get_db_path):
 
     token = os.getenv("CATALOG_REPLICATION_TOKEN", "")
 
+    # Cache invalidation configuration
+    cache_url = os.getenv(
+        "CATALOG_CACHE_URL", ""
+    ).rstrip("/")
+
+    cache_token = os.getenv(
+        "CACHE_INVALIDATION_TOKEN", ""
+    )
+
     # Serialize primary writes
     write_lock = Lock()
 
@@ -47,6 +56,16 @@ def register_replication(app, role, get_db_path):
 
         return bool(token) and hmac.compare_digest(
             token.encode("utf-8"),
+            supplied_token.encode("utf-8")
+        )
+
+    def cache_authorized():
+        supplied_token = request.headers.get(
+            "X-Cache-Token", ""
+        )
+
+        return bool(cache_token) and hmac.compare_digest(
+            cache_token.encode("utf-8"),
             supplied_token.encode("utf-8")
         )
 
@@ -155,6 +174,59 @@ def register_replication(app, role, get_db_path):
             }
         )
 
+    def send_cache_event(path, book_id, operation_id):
+        response = requests.post(
+            f"{cache_url}{path}",
+            json={
+                "book_id": book_id,
+                "operation_id": operation_id
+            },
+            headers={
+                "X-Cache-Token": cache_token
+            },
+            timeout=3
+        )
+
+        response.raise_for_status()
+
+    def invalidate_cache(book_id, operation_id):
+        # Server-push invalidation before database writes
+        send_cache_event(
+            "/internal/cache/begin",
+            book_id,
+            operation_id
+        )
+
+    def release_cache(book_id, operation_id):
+        # Allow fresh caching after the write completes
+        send_cache_event(
+            "/internal/cache/end",
+            book_id,
+            operation_id
+        )
+
+    # Frontend cache registration
+    @app.route(
+        "/internal/cache/register",
+        methods=["POST"]
+    )
+    def register_cache():
+
+        if (
+            role != "primary"
+            or not cache_url
+            or not cache_authorized()
+        ):
+            return jsonify({
+                "error": "Forbidden"
+            }), 403
+
+        # Wait until any existing write has completed
+        with write_lock:
+            return jsonify({
+                "status": "registered"
+            }), 200
+
     @app.route(
         "/internal/replica/freeze",
         methods=["POST"]
@@ -258,6 +330,7 @@ def register_replication(app, role, get_db_path):
         methods=["POST"]
     )
     def manual_sync():
+
         # Used for initial synchronization and recovery
         if (
             role != "primary"
@@ -305,48 +378,116 @@ def register_replication(app, role, get_db_path):
         # Standalone mode remains supported for Lab 1 tests
         if (
             role != "primary"
-            or not replica_url
             or request.endpoint not in write_endpoints
+            or not (replica_url or cache_url)
         ):
             return None
+
+        book_id = (request.view_args or {}).get("book_id")
+
+        if cache_url and (
+            type(book_id) is not int or book_id <= 0
+        ):
+            return jsonify({
+                "error": "Invalid book ID"
+            }), 400
 
         write_lock.acquire()
         g.replication_locked = True
 
         operation_id = str(uuid4())
 
-        try:
-            freeze_replica(operation_id)
+        # Step 1: Freeze replica before writing
+        if replica_url:
+            try:
+                freeze_replica(operation_id)
 
-        except requests.RequestException:
-            return jsonify({
-                "error": "Replica unavailable; write not performed"
-            }), 503
+            except requests.RequestException:
+                return jsonify({
+                    "error": "Replica unavailable; write not performed"
+                }), 503
 
-        g.replication_operation = operation_id
+            g.replication_operation = operation_id
+
+        # Step 2: Invalidate cache before writing
+        if cache_url:
+            g.cache_operation = operation_id
+            g.cache_book_id = book_id
+
+            try:
+                invalidate_cache(
+                    book_id,
+                    operation_id
+                )
+
+            except requests.RequestException:
+                app.logger.exception(
+                    "Cache invalidation failed before write"
+                )
+
+                return jsonify({
+                    "error": (
+                        "Cache invalidation failed; "
+                        "write not performed"
+                    )
+                }), 503
+
+        # Step 3: Allow the application to perform the write
 
     @app.after_request
     def after_replication(response):
+
         operation_id = getattr(
             g, "replication_operation", None
         )
 
-        if operation_id is None:
-            return response
+        cache_operation = getattr(
+            g, "cache_operation", None
+        )
 
-        try:
-            synchronize_replica(operation_id)
+        cache_book_id = getattr(
+            g, "cache_book_id", None
+        )
 
-        except (requests.RequestException, sqlite3.Error):
-            app.logger.exception(
-                "Replica synchronization failed after write"
-            )
+        synchronization_error = None
 
-            return make_response(jsonify({
-                "error": (
+        # Step 4: Synchronize replica after database operation
+        if operation_id is not None:
+            try:
+                synchronize_replica(operation_id)
+
+            except (requests.RequestException, sqlite3.Error):
+                app.logger.exception(
+                    "Replica synchronization failed after write"
+                )
+
+                synchronization_error = (
                     "Synchronization failed; "
                     "write result may be unknown"
                 )
+
+        # Step 5: Release cache after database operation
+        if cache_operation is not None:
+            try:
+                release_cache(
+                    cache_book_id,
+                    cache_operation
+                )
+
+            except requests.RequestException:
+                app.logger.exception(
+                    "Cache release failed after write"
+                )
+
+                if synchronization_error is None:
+                    synchronization_error = (
+                        "Cache release failed; "
+                        "write result may be unknown"
+                    )
+
+        if synchronization_error is not None:
+            return make_response(jsonify({
+                "error": synchronization_error
             }), 503)
 
         return response
