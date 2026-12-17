@@ -43,10 +43,32 @@ services:
     environment:
       CATALOG_URL: http://catalog:5001
       ORDER_DB_PATH: /app/data/orders.db
+      ORDER_ROLE: primary
+      ORDER_REPLICA_URL: http://order-replica:5002
+      ORDER_REPLICATION_TOKEN: ${ORDER_REPLICATION_TOKEN:-order-lab2-local}
     volumes:
       - order_data:/app/data
     depends_on:
       - catalog
+
+  order-replica:
+    build:
+      context: .
+      dockerfile: services/order/Dockerfile
+    container_name: bazar-order-replica
+    ports:
+      - "5004:5002"
+    environment:
+      CATALOG_URL: http://catalog:5001
+      ORDER_DB_PATH: /app/data/orders.db
+      ORDER_ROLE: replica
+      ORDER_PRIMARY_URL: http://order:5002
+      ORDER_REPLICATION_TOKEN: ${ORDER_REPLICATION_TOKEN:-order-lab2-local}
+    volumes:
+      - order_replica_data:/app/data
+    depends_on:
+      - catalog
+      - order
 
   frontend:
     build:
@@ -68,3 +90,4 @@ volumes:
   catalog_data:
   catalog_replica_data:
   order_data:
+  order_replica_data:

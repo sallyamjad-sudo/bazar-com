@@ -1,27 +1,17 @@
-
 import os
 import sqlite3
 import requests
-from uuid import uuid4
 
-from flask import Flask, jsonify, request
+from uuid import uuid4
+from contextlib import nullcontext
+from flask import Flask, jsonify, request, make_response
 
 try:
-    from .database import (
-        init_db,
-        get_connection,
-        create_order,
-        get_order_by_request_id,
-        update_order_status
-    )
+    from . import database as order_database
+    from .replication import OrderReplication
 except ImportError:
-    from database import (
-        init_db,
-        get_connection,
-        create_order,
-        get_order_by_request_id,
-        update_order_status
-    )
+    import database as order_database
+    from replication import OrderReplication
 
 
 app = Flask(__name__)
@@ -31,14 +21,35 @@ CATALOG_URL = os.getenv(
     "http://localhost:5001"
 )
 
-init_db()
+
+# Initialize order database
+order_database.init_db()
+
+# Initialize replication coordinator
+order_replication = OrderReplication(
+    app,
+    order_database
+)
+
+# Preserve database helper interfaces
+init_db = order_database.init_db
+get_connection = order_database.get_connection
+
+create_order = order_replication.create_order
+get_order_by_request_id = (
+    order_replication.get_order_by_request_id
+)
+update_order_status = (
+    order_replication.update_order_status
+)
 
 
 @app.route("/health", methods=["GET"])
 def health():
     return jsonify({
         "service": "order",
-        "status": "healthy"
+        "status": "healthy",
+        "role": order_replication.role
     }), 200
 
 
@@ -52,6 +63,7 @@ def fetch_book(book_id):
         return None
 
     response.raise_for_status()
+
     return response.json()
 
 
@@ -93,9 +105,12 @@ def complete_order(order):
             quantity,
             request_id
         )
+
     except requests.RequestException:
         return jsonify({
-            "error": "Catalog unavailable or reservation result unknown",
+            "error": (
+                "Catalog unavailable or reservation result unknown"
+            ),
             "request_id": request_id,
             "status": "pending"
         }), 503
@@ -107,7 +122,9 @@ def complete_order(order):
                 "confirmed"
             )
 
-            confirmed_order = get_order_by_request_id(request_id)
+            confirmed_order = get_order_by_request_id(
+                request_id
+            )
 
             if (
                 confirmed_order is None
@@ -119,19 +136,35 @@ def complete_order(order):
 
         except sqlite3.Error:
             return jsonify({
-                "error": "Reservation succeeded but order confirmation could not be saved",
+                "error": (
+                    "Reservation succeeded but order "
+                    "confirmation could not be saved"
+                ),
                 "request_id": request_id,
-                "status": "pending"
+                "status": "unknown"
             }), 503
 
         if updated:
             try:
                 book = fetch_book(book_id)
-                book_name = book["title"] if book else f"ID {book_id}"
-            except (requests.RequestException, KeyError, TypeError):
+
+                book_name = (
+                    book["title"]
+                    if book
+                    else f"ID {book_id}"
+                )
+
+            except (
+                requests.RequestException,
+                KeyError,
+                TypeError
+            ):
                 book_name = f"ID {book_id}"
 
-            print(f"bought book {book_name}", flush=True)
+            print(
+                f"bought book {book_name}",
+                flush=True
+            )
 
         return jsonify({
             "message": "Order confirmed",
@@ -141,6 +174,12 @@ def complete_order(order):
     if response.status_code in (404, 409):
         try:
             details = response.json()
+
+            if not isinstance(details, dict):
+                details = {
+                    "error": "Reservation rejected by Catalog"
+                }
+
         except ValueError:
             details = {
                 "error": "Reservation rejected by Catalog"
@@ -170,14 +209,26 @@ def complete_order(order):
             )
 
             if not updated:
-                raise sqlite3.DatabaseError(
-                    "Order rejection could not be saved"
+                saved_order = get_order_by_request_id(
+                    request_id
                 )
+
+                if (
+                    saved_order is None
+                    or saved_order["status"] != "rejected"
+                ):
+                    raise sqlite3.DatabaseError(
+                        "Order rejection could not be saved"
+                    )
 
         except sqlite3.Error:
             return jsonify({
-                "error": "Reservation rejected, but order status update failed",
-                "request_id": request_id
+                "error": (
+                    "Reservation rejected, "
+                    "but order status update failed"
+                ),
+                "request_id": request_id,
+                "status": "unknown"
             }), 503
 
         return jsonify({
@@ -194,17 +245,106 @@ def complete_order(order):
     }), 503
 
 
+def process_order(request_id, book_id, quantity):
+    # Check for an existing order
+    existing_order = get_order_by_request_id(
+        request_id
+    )
+
+    if existing_order is not None:
+        if (
+            existing_order["book_id"] != book_id
+            or existing_order["quantity"] != quantity
+        ):
+            return jsonify({
+                "error": (
+                    "request_id already used for another order"
+                )
+            }), 409
+
+        return complete_order(existing_order)
+
+    # Fetch book information from Catalog
+    try:
+        book = fetch_book(book_id)
+
+    except requests.RequestException:
+        return jsonify({
+            "error": "Catalog service unavailable"
+        }), 503
+
+    if book is None:
+        return jsonify({
+            "error": "Book not found"
+        }), 404
+
+    total_price = book["price"] * quantity
+
+    # Save and synchronize pending order before reserving stock
+    try:
+        create_order(
+            request_id=request_id,
+            book_id=book_id,
+            quantity=quantity,
+            total_price=total_price,
+            status="pending"
+        )
+
+    except sqlite3.IntegrityError:
+        # Another request may have created this order
+        existing_order = get_order_by_request_id(
+            request_id
+        )
+
+        if existing_order is None:
+            return jsonify({
+                "error": "Could not create order"
+            }), 409
+
+        if (
+            existing_order["book_id"] != book_id
+            or existing_order["quantity"] != quantity
+        ):
+            return jsonify({
+                "error": (
+                    "request_id already used for another order"
+                )
+            }), 409
+
+        return complete_order(existing_order)
+
+    except sqlite3.Error:
+        return jsonify({
+            "error": "Order database or replication unavailable",
+            "request_id": request_id,
+            "status": "unknown"
+        }), 503
+
+    saved_order = get_order_by_request_id(
+        request_id
+    )
+
+    if saved_order is None:
+        return jsonify({
+            "error": "Order could not be retrieved"
+        }), 503
+
+    return complete_order(saved_order)
+
+
 @app.route("/orders", methods=["POST"])
 @app.route("/purchase/<int:item_id>", methods=["POST"])
 def place_order(item_id=None):
     data = request.get_json(silent=True)
 
     if item_id is not None:
+
         if data is None:
             if request.data:
                 return jsonify({
                     "error": "Invalid JSON body"
                 }), 400
+
             data = {}
 
         if not isinstance(data, dict):
@@ -218,7 +358,11 @@ def place_order(item_id=None):
             }), 400
 
         data["book_id"] = item_id
-        data.setdefault("request_id", str(uuid4()))
+
+        data.setdefault(
+            "request_id",
+            str(uuid4())
+        )
 
     elif not isinstance(data, dict):
         return jsonify({
@@ -230,7 +374,10 @@ def place_order(item_id=None):
     quantity = data.get("quantity", 1)
 
     # Validate request ID
-    if not isinstance(request_id, str) or not request_id.strip():
+    if (
+        not isinstance(request_id, str)
+        or not request_id.strip()
+    ):
         return jsonify({
             "error": "Invalid request_id"
         }), 400
@@ -249,83 +396,75 @@ def place_order(item_id=None):
             "error": "Invalid quantity"
         }), 400
 
-    # Check for an existing order
-    existing_order = get_order_by_request_id(request_id)
+    # Route the request to its assigned order worker
+    if not order_replication.owns_request(request_id):
 
-    if existing_order is not None:
-        if (
-            existing_order["book_id"] != book_id
-            or existing_order["quantity"] != quantity
-        ):
+        try:
+            response = order_replication.forward_purchase({
+                "request_id": request_id,
+                "book_id": book_id,
+                "quantity": quantity
+            })
+
+            result = jsonify(response.json())
+
+            worker = response.headers.get(
+                "X-Order-Worker"
+            )
+
+            if worker:
+                result.headers["X-Order-Worker"] = worker
+
+            return result, response.status_code
+
+        except (requests.RequestException, ValueError):
             return jsonify({
-                "error": "request_id already used for another order"
-            }), 409
+                "error": (
+                    "Assigned order worker unavailable "
+                    "or result unknown"
+                ),
+                "request_id": request_id
+            }), 503
 
-        return complete_order(existing_order)
+    # Serialize workflows handled by this worker
+    # In standalone mode, retain Lab 1 concurrency behavior
+    workflow_context = (
+        order_replication.workflow_lock
+        if order_replication.enabled
+        else nullcontext()
+    )
 
-    # Fetch book information from Catalog
     try:
-        book = fetch_book(book_id)
-    except requests.RequestException:
-        return jsonify({
-            "error": "Catalog service unavailable"
-        }), 503
-
-    if book is None:
-        return jsonify({
-            "error": "Book not found"
-        }), 404
-
-    # Calculate total price
-    total_price = book["price"] * quantity
-
-    # Save order before reserving stock
-    try:
-        create_order(
-            request_id=request_id,
-            book_id=book_id,
-            quantity=quantity,
-            total_price=total_price,
-            status="pending"
-        )
-
-    except sqlite3.IntegrityError:
-        # Another request may have created this order
-        existing_order = get_order_by_request_id(request_id)
-
-        if existing_order is None:
-            return jsonify({
-                "error": "Could not create order"
-            }), 409
-
-        if (
-            existing_order["book_id"] != book_id
-            or existing_order["quantity"] != quantity
-        ):
-            return jsonify({
-                "error": "request_id already used for another order"
-            }), 409
-
-        return complete_order(existing_order)
+        with workflow_context:
+            result = make_response(
+                process_order(
+                    request_id,
+                    book_id,
+                    quantity
+                )
+            )
 
     except sqlite3.Error:
-        return jsonify({
-            "error": "Order database unavailable"
-        }), 503
+        result = make_response(jsonify({
+            "error": "Order database or replication unavailable",
+            "request_id": request_id,
+            "status": "unknown"
+        }), 503)
 
-    # Retrieve saved order
-    saved_order = get_order_by_request_id(request_id)
+    # Identify the worker that processed the purchase
+    result.headers["X-Order-Worker"] = (
+        order_replication.role
+    )
 
-    if saved_order is None:
-        return jsonify({
-            "error": "Order could not be retrieved"
-        }), 503
-
-    # Reserve stock and confirm order
-    return complete_order(saved_order)
+    return result
 
 
 if __name__ == "__main__":
+    print(
+        f"Starting Order Service - Role: {order_replication.role}",
+        flush=True
+    )
+
     app.run(
         host="0.0.0.0",
         port=5002,
