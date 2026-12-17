@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="340" viewBox="0 0 900 340">
+<rect width="900" height="340" rx="12" fill="#ffffff"/>
+<g font-family="Arial, sans-serif">
+<text x="30" y="39" font-size="23" font-weight="bold" fill="#172033">Purchase and Update Performance</text>
+<text x="30" y="65" font-size="13" fill="#64748b">Average latency in milliseconds - lower is better</text>
+<rect x="220" y="86" width="15" height="15" rx="3" fill="#64748b"/>
+<text x="242" y="98" font-size="13" fill="#334155">Cache OFF</text>
+<rect x="350" y="86" width="15" height="15" rx="3" fill="#16a34a"/>
+<text x="372" y="98" font-size="13" fill="#334155">Cache ON</text>
+<text x="25" y="155" font-size="14" font-weight="bold" fill="#334155">Purchase</text>
+<rect x="220" y="125" width="460.87" height="22" rx="4" fill="#64748b"/>
+<text x="689.87" y="141" font-size="13" fill="#172033">217.208 ms</text>
+<rect x="220" y="154" width="387.78" height="22" rx="4" fill="#16a34a"/>
+<text x="616.78" y="170" font-size="13" fill="#172033">182.759 ms</text>
+<text x="25" y="250" font-size="14" font-weight="bold" fill="#334155">Price update</text>
+<rect x="220" y="220" width="88.48" height="22" rx="4" fill="#64748b"/>
+<text x="317.48" y="236" font-size="13" fill="#172033">41.701 ms</text>
+<rect x="220" y="249" width="139.42" height="22" rx="4" fill="#16a34a"/>
+<text x="368.42" y="265" font-size="13" fill="#172033">65.711 ms</text>
+</g>
+</svg>
