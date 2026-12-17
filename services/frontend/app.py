@@ -195,9 +195,64 @@ def system_health():
                 "latency_ms": None
             }
 
+        if name in ("catalog-replica", "order-replica"):
+            ready = None
+
+            if results[name]["status"] == "online":
+                try:
+                    sync = requests.get(
+                        f"{base_url}/internal/replica/status",
+                        timeout=2
+                    )
+
+                    if sync.status_code == 200:
+                        ready = sync.json().get("ready")
+
+                except (requests.exceptions.RequestException, ValueError):
+                    pass
+
+            results[name]["replication_ready"] = ready
+
+
     return jsonify({
         "services": results
     }), 200
+
+
+
+# Live routing statistics
+routing_lock = Lock()
+
+routing_counts = {
+    "catalog": {"primary": 0, "replica": 0},
+    "order": {"primary": 0, "replica": 0}
+}
+
+
+@app.after_request
+def record_routing(response):
+    catalog_worker = response.headers.get("X-Catalog-Worker")
+    order_worker = response.headers.get("X-Order-Worker")
+
+    with routing_lock:
+        if catalog_worker in ("primary", "replica"):
+            routing_counts["catalog"][catalog_worker] += 1
+
+        if order_worker in ("primary", "replica"):
+            routing_counts["order"][order_worker] += 1
+
+    return response
+
+
+@app.route("/api/routing/stats", methods=["GET"])
+def routing_stats():
+    with routing_lock:
+        result = {
+            name: counts.copy()
+            for name, counts in routing_counts.items()
+        }
+
+    return jsonify(result), 200
 
 
 # Cache Statistics API

@@ -21,6 +21,7 @@
                 <a href="#home">Home</a>
                 <a href="#books">Book Collection</a>
                 <a href="#about">About</a>
+                <a href="/dashboard">System Dashboard</a>
             </div>
 
             <a href="#books" class="nav-button">Explore Books ↗</a>
@@ -55,7 +56,7 @@
 
                     <div class="hero-stats">
                         <div>
-                            <strong>04</strong>
+                            <strong>07</strong>
                             <span>Selected Books</span>
                         </div>
                         <div>
@@ -63,8 +64,8 @@
                             <span>Categories</span>
                         </div>
                         <div>
-                            <strong>03</strong>
-                            <span>Microservices</span>
+                            <strong>05</strong>
+                            <span>Service Instances</span>
                         </div>
                     </div>
                 </div>
@@ -97,7 +98,7 @@
                         <span class="eyebrow">EXPLORE OUR SHELVES</span>
                         <h2>Our Book Collection<span>.</span></h2>
                         <p>
-                            Four books, two categories, endless possibilities.
+                            Seven books across distributed systems and undergraduate school.
                         </p>
                     </div>
                     <div class="book-counter" id="book-count">
@@ -133,6 +134,8 @@
                     </button>
                 </div>
 
+                <div id="catalog-source" class="collection-source" role="status"></div>
+
                 <div id="status-message" class="status-message" role="status"></div>
 
                 <div class="books-grid" id="books-grid">
@@ -154,8 +157,8 @@
                 <div>
                     <p>
                         Bazar.com is a distributed online bookstore powered
-                        by three independent microservices: Frontend,
-                        Catalog, and Order.
+                        by five service instances: one Frontend, two Catalog instances,
+                        and two Order instances, with caching and load balancing.
                     </p>
                     <p>
                         Built with Python, Flask, REST APIs, SQLite,

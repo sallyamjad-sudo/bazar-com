@@ -1,18 +1,83 @@
-
 const booksGrid = document.getElementById("books-grid");
 const bookCount = document.getElementById("book-count");
 const statusMessage = document.getElementById("status-message");
+const catalogSource = document.getElementById("catalog-source");
 const toast = document.getElementById("toast");
 
 let activeTopic = "";
 let toastTimer;
+let loadVersion = 0;
+
+const pendingPurchases = new Map();
+const inFlightPurchases = new Set();
+
+
+// Preserve uncertain purchases across page refreshes
+try {
+    const saved = JSON.parse(
+        sessionStorage.getItem("bazar-pending-purchases") || "{}"
+    );
+
+    for (const [bookId, requestId] of Object.entries(saved)) {
+        if (typeof requestId === "string" && requestId) {
+            pendingPurchases.set(Number(bookId), requestId);
+        }
+    }
+} catch (error) {
+    // The bookstore can still operate without session storage.
+}
+
+
+function savePendingPurchases() {
+    try {
+        sessionStorage.setItem(
+            "bazar-pending-purchases",
+            JSON.stringify(Object.fromEntries(pendingPurchases))
+        );
+    } catch (error) {
+        // Keep pending request IDs in memory.
+    }
+}
+
 
 const coverStyles = {
-    1: { title: "THE DOS GUIDE", symbol: "✦", color: "#192b36" },
-    2: { title: "RPCs FOR NOOBS", symbol: "⌘", color: "#9b5947" },
-    3: { title: "SURVIVING UNDERGRAD", symbol: "✳", color: "#577668" },
-    4: { title: "COOKING FOR STUDENTS", symbol: "✷", color: "#a17f51" }
+    1: {
+        title: "THE DOS GUIDE",
+        symbol: "✦",
+        color: "#192b36"
+    },
+    2: {
+        title: "RPCs FOR NOOBS",
+        symbol: "⌘",
+        color: "#9b5947"
+    },
+    3: {
+        title: "SURVIVING COLLEGE",
+        symbol: "✳",
+        color: "#577668"
+    },
+    4: {
+        title: "COOKING FOR STUDENTS",
+        symbol: "✷",
+        color: "#a17f51"
+    },
+    5: {
+        title: "THE PROJECT GUIDE",
+        symbol: "◈",
+        color: "#466675"
+    },
+    6: {
+        title: "THEORY CLASSES",
+        symbol: "◇",
+        color: "#796b85"
+    },
+    7: {
+        title: "SPRING IN THE PIONEER VALLEY",
+        symbol: "❋",
+        color: "#718269"
+    }
 };
+
 
 function showToast(message, isError = false) {
     clearTimeout(toastTimer);
@@ -23,20 +88,70 @@ function showToast(message, isError = false) {
 
     toastTimer = setTimeout(() => {
         toast.classList.remove("show");
-    }, 4500);
+    }, 5000);
 }
+
 
 function showError(message) {
     statusMessage.textContent = message;
     statusMessage.classList.add("visible");
 }
 
+
 function clearError() {
     statusMessage.textContent = "";
     statusMessage.classList.remove("visible");
 }
 
+
+function formatWorker(worker) {
+    if (worker === "primary") return "Primary";
+    if (worker === "replica") return "Replica";
+    if (worker === "cache") return "Frontend Cache";
+
+    return "Unknown";
+}
+
+
+function updateStock(stock, book) {
+    stock.className = "stock";
+
+    if (book.quantity <= 0) {
+        stock.classList.add("out");
+        stock.textContent = "Out of Stock";
+
+    } else if (book.quantity <= 3) {
+        stock.classList.add("low");
+        stock.textContent = `Only ${book.quantity} left`;
+
+    } else {
+        stock.textContent = `${book.quantity} in stock`;
+    }
+}
+
+
+function updateBuyButton(button, book) {
+
+    if (inFlightPurchases.has(book.id)) {
+        button.disabled = true;
+        button.textContent = "Processing...";
+
+    } else if (pendingPurchases.has(book.id)) {
+        button.disabled = false;
+        button.textContent = "Retry Purchase ↗";
+
+    } else {
+        button.disabled = book.quantity <= 0;
+
+        button.textContent = book.quantity > 0
+            ? "Buy Now ↗"
+            : "Sold Out";
+    }
+}
+
+
 function createBookCard(book) {
+
     const card = document.createElement("article");
     card.className = "book-card";
 
@@ -64,6 +179,7 @@ function createBookCard(book) {
     coverSymbol.textContent = style.symbol;
 
     cover.append(coverLabel, coverTitle, coverSymbol);
+
     coverArea.appendChild(cover);
 
     const details = document.createElement("div");
@@ -85,39 +201,128 @@ function createBookCard(book) {
     price.textContent = `$${Number(book.price).toFixed(2)}`;
 
     const stock = document.createElement("span");
-    stock.className = "stock";
 
-    if (book.quantity <= 0) {
-        stock.classList.add("out");
-        stock.textContent = "Out of Stock";
-    } else if (book.quantity <= 3) {
-        stock.classList.add("low");
-        stock.textContent = `Only ${book.quantity} left`;
-    } else {
-        stock.textContent = `${book.quantity} in stock`;
-    }
+    updateStock(stock, book);
 
     meta.append(price, stock);
+
+    const detailsButton = document.createElement("button");
+    detailsButton.className = "details-button";
+    detailsButton.type = "button";
+    detailsButton.textContent = "View Details";
 
     const buyButton = document.createElement("button");
     buyButton.className = "buy-button";
     buyButton.type = "button";
-    buyButton.textContent = book.quantity > 0 ? "Buy Now ↗" : "Sold Out";
-    buyButton.disabled = book.quantity <= 0;
+
+    updateBuyButton(buyButton, book);
+
+    const actions = document.createElement("div");
+    actions.className = "book-action-group";
+
+    actions.append(detailsButton, buyButton);
+
+    const sourceInfo = document.createElement("div");
+    sourceInfo.className = "book-source-info";
+    sourceInfo.setAttribute("role", "status");
+    sourceInfo.hidden = true;
+
+    if (pendingPurchases.has(book.id)) {
+        sourceInfo.hidden = false;
+        sourceInfo.textContent =
+            "Previous purchase outcome unknown. Retry safely.";
+    }
+
+    detailsButton.addEventListener("click", async () => {
+
+        detailsButton.disabled = true;
+        detailsButton.textContent = "Checking...";
+
+        try {
+            const response = await fetch(
+                `/info/${book.id}`,
+                { cache: "no-store" }
+            );
+
+            if (!response.ok) {
+                throw new Error("Book information unavailable.");
+            }
+
+            const updated = await response.json();
+
+            Object.assign(book, updated);
+
+            price.textContent =
+                `$${Number(book.price).toFixed(2)}`;
+
+            updateStock(stock, book);
+            updateBuyButton(buyButton, book);
+
+            const cacheState =
+                response.headers.get("X-Cache") || "UNKNOWN";
+
+            const worker =
+                response.headers.get("X-Catalog-Worker");
+
+            sourceInfo.hidden = false;
+            sourceInfo.replaceChildren();
+
+            const badge = document.createElement("span");
+
+            badge.className = "cache-indicator";
+
+            badge.classList.add(
+                cacheState === "HIT" ? "hit" : "miss"
+            );
+
+            badge.textContent = `Cache ${cacheState}`;
+
+            const source = document.createElement("span");
+
+            source.textContent = worker === "cache"
+                ? "Served from memory"
+                : `Catalog: ${formatWorker(worker)}`;
+
+            sourceInfo.append(badge, source);
+
+        } catch (error) {
+
+            showToast(error.message, true);
+
+        } finally {
+
+            detailsButton.disabled = false;
+            detailsButton.textContent = "View Details";
+        }
+    });
 
     buyButton.addEventListener("click", () => {
         purchaseBook(book, buyButton);
     });
 
-    details.append(category, title, meta, buyButton);
+    details.append(
+        category,
+        title,
+        meta,
+        actions,
+        sourceInfo
+    );
+
     card.append(coverArea, details);
 
     return card;
 }
 
+
 async function loadBooks(topic = activeTopic) {
+
     activeTopic = topic;
+
+    const currentVersion = ++loadVersion;
+
     clearError();
+
+    catalogSource.textContent = "";
 
     booksGrid.innerHTML = `
         <div class="loading-state">
@@ -127,18 +332,35 @@ async function loadBooks(topic = activeTopic) {
     `;
 
     try {
+
         const endpoint = topic
             ? `/books?topic=${encodeURIComponent(topic)}`
             : "/books";
 
-        const response = await fetch(endpoint);
+        const response = await fetch(endpoint, {
+            cache: "no-store"
+        });
 
         if (!response.ok) {
-            throw new Error("Unable to load books. Please try again.");
+            throw new Error(
+                "Unable to load books. Please try again."
+            );
         }
 
         const data = await response.json();
-        const books = Array.isArray(data.books) ? data.books : [];
+
+        if (currentVersion !== loadVersion) return;
+
+        const books = Array.isArray(data.books)
+            ? data.books
+            : [];
+
+        const worker = response.headers.get(
+            "X-Catalog-Worker"
+        );
+
+        catalogSource.textContent =
+            `Collection served by Catalog ${formatWorker(worker)}`;
 
         booksGrid.replaceChildren();
 
@@ -150,31 +372,59 @@ async function loadBooks(topic = activeTopic) {
             `${books.length} book${books.length === 1 ? "" : "s"} available`;
 
         if (books.length === 0) {
+
             const emptyState = document.createElement("div");
+
             emptyState.className = "loading-state";
-            emptyState.textContent = "No books found in this category.";
+
+            emptyState.textContent =
+                "No books found in this category.";
+
             booksGrid.appendChild(emptyState);
         }
+
     } catch (error) {
+
+        if (currentVersion !== loadVersion) return;
+
         booksGrid.replaceChildren();
+
         bookCount.textContent = "Collection unavailable";
+
         showError(error.message);
     }
 }
 
-async function purchaseBook(book, button) {
-    button.disabled = true;
-    button.textContent = "Processing...";
 
-    // Keep the same request ID if the outcome is uncertain.
-    const requestId = crypto.randomUUID();
+async function purchaseBook(book, button) {
+
+    if (inFlightPurchases.has(book.id)) return;
+
+    let requestId = pendingPurchases.get(book.id);
+
+    if (!requestId) {
+
+        requestId = crypto.randomUUID();
+
+        pendingPurchases.set(book.id, requestId);
+
+        savePendingPurchases();
+    }
+
+    inFlightPurchases.add(book.id);
+
+    updateBuyButton(button, book);
 
     try {
+
         const response = await fetch("/purchase", {
+
             method: "POST",
+
             headers: {
                 "Content-Type": "application/json"
             },
+
             body: JSON.stringify({
                 request_id: requestId,
                 book_id: book.id,
@@ -184,50 +434,81 @@ async function purchaseBook(book, button) {
 
         const result = await response.json();
 
-        if (response.ok && result.order?.status === "confirmed") {
-            showToast(`Successfully purchased "${book.title}"!`);
-            await loadBooks();
-            return;
-        }
-
-        if (result.order?.status === "rejected" || response.status === 409) {
-            showToast("This book is out of stock.", true);
-            await loadBooks();
-            return;
-        }
-
-        showToast(
-            result.error || "Could not complete purchase. Please try again.",
-            true
+        const worker = formatWorker(
+            response.headers.get("X-Order-Worker")
         );
 
-        await loadBooks();
+        if (
+            response.ok &&
+            result.order?.status === "confirmed"
+        ) {
+
+            pendingPurchases.delete(book.id);
+            savePendingPurchases();
+
+            showToast(
+                `Purchased "${book.title}" · Order ${worker}`
+            );
+
+        } else if (
+            result.order?.status === "rejected"
+        ) {
+
+            pendingPurchases.delete(book.id);
+            savePendingPurchases();
+
+            showToast(
+                result.error ||
+                `Purchase rejected · Order ${worker}`,
+                true
+            );
+
+        } else {
+
+            showToast(
+                "Purchase not confirmed. Retry with the same request ID.",
+                true
+            );
+        }
+
     } catch (error) {
+
         showToast(
-            "Connection problem. Purchase status may be unknown. Refresh stock before trying again.",
+            "Connection problem. Use Retry Purchase to check the same order.",
             true
         );
 
-        await loadBooks();
     } finally {
-        button.disabled = false;
-        button.textContent = "Buy Now ↗";
+
+        inFlightPurchases.delete(book.id);
+
+        updateBuyButton(button, book);
+
+        await loadBooks();
     }
 }
 
+
 document.querySelectorAll(".filter-button").forEach(button => {
+
     button.addEventListener("click", () => {
-        document.querySelectorAll(".filter-button").forEach(item => {
-            item.classList.remove("active");
-        });
+
+        document.querySelectorAll(".filter-button")
+            .forEach(item => {
+                item.classList.remove("active");
+            });
 
         button.classList.add("active");
+
         loadBooks(button.dataset.topic);
     });
 });
 
-document.getElementById("refresh-books").addEventListener("click", () => {
-    loadBooks();
-});
+
+document.getElementById("refresh-books")
+    .addEventListener("click", () => {
+        loadBooks();
+    });
+
 
 loadBooks();
