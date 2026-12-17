@@ -720,3 +720,123 @@ a {
         transition-duration: 0.01ms !important;
     }
 }
+
+/* Lab 2 Bookstore Extensions */
+
+.collection-source {
+    font-size: 12px;
+    font-weight: 500;
+    color: #68737a;
+    margin: 0 0 18px;
+}
+
+.collection-source:empty {
+    display: none;
+}
+
+
+/* Book details and purchase actions */
+
+.book-action-group {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 16px;
+}
+
+.book-action-group .buy-button {
+    margin: 0;
+    width: 100%;
+    min-height: 42px;
+}
+
+.details-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 42px;
+    padding: 10px 8px;
+    border: 1px solid #dcd8cf;
+    border-radius: 6px;
+    background: transparent;
+    color: #192b36;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: 0.2s ease;
+}
+
+.details-button:hover {
+    background: #f8f6f0;
+    border-color: #bd7556;
+    color: #bd7556;
+}
+
+.details-button:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+
+/* Cache and backend indicators */
+
+.book-source-info {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 15px;
+    padding-top: 12px;
+    border-top: 1px solid #e9e5dc;
+    color: #68737a;
+    font-size: 11px;
+    line-height: 1.6;
+}
+
+.book-source-info[hidden] {
+    display: none;
+}
+
+.cache-indicator {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 9px;
+    border-radius: 20px;
+    font-size: 10px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.cache-indicator.hit {
+    color: #32755a;
+    background: #e7f3ec;
+}
+
+.cache-indicator.miss {
+    color: #9b5947;
+    background: #f5ebe2;
+}
+
+
+/* Cover title wrapping */
+
+.book-cover strong {
+    overflow-wrap: anywhere;
+}
+
+
+/* Responsive layout */
+
+@media (max-width: 400px) {
+
+    .book-action-group {
+        grid-template-columns: 1fr;
+    }
+
+    .book-source-info {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}
