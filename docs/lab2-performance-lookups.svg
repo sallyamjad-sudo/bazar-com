@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="530" viewBox="0 0 900 530">
+<rect width="900" height="530" rx="12" fill="#ffffff"/>
+<g font-family="Arial, sans-serif">
+<text x="30" y="39" font-size="23" font-weight="bold" fill="#172033">Book Lookup Performance</text>
+<text x="30" y="65" font-size="13" fill="#64748b">Average latency in milliseconds - lower is better</text>
+<rect x="220" y="86" width="15" height="15" rx="3" fill="#64748b"/>
+<text x="242" y="98" font-size="13" fill="#334155">Cache OFF</text>
+<rect x="350" y="86" width="15" height="15" rx="3" fill="#16a34a"/>
+<text x="372" y="98" font-size="13" fill="#334155">Cache ON</text>
+<text x="25" y="155" font-size="14" font-weight="bold" fill="#334155">Cold lookup</text>
+<rect x="220" y="125" width="460.87" height="22" rx="4" fill="#64748b"/>
+<text x="689.87" y="141" font-size="13" fill="#172033">16.223 ms</text>
+<rect x="220" y="154" width="390.76" height="22" rx="4" fill="#16a34a"/>
+<text x="619.76" y="170" font-size="13" fill="#172033">13.755 ms</text>
+<text x="25" y="250" font-size="14" font-weight="bold" fill="#334155">Book lookup</text>
+<rect x="220" y="220" width="252.12" height="22" rx="4" fill="#64748b"/>
+<text x="481.12" y="236" font-size="13" fill="#172033">8.875 ms</text>
+<rect x="220" y="249" width="169.60" height="22" rx="4" fill="#16a34a"/>
+<text x="398.60" y="265" font-size="13" fill="#172033">5.970 ms</text>
+<text x="25" y="345" font-size="14" font-weight="bold" fill="#334155">Lookup after purchase</text>
+<rect x="220" y="315" width="377.49" height="22" rx="4" fill="#64748b"/>
+<text x="606.49" y="331" font-size="13" fill="#172033">13.288 ms</text>
+<rect x="220" y="344" width="269.06" height="22" rx="4" fill="#16a34a"/>
+<text x="498.06" y="360" font-size="13" fill="#172033">9.471 ms</text>
+<text x="25" y="440" font-size="14" font-weight="bold" fill="#334155">Lookup after price update</text>
+<rect x="220" y="410" width="204.65" height="22" rx="4" fill="#64748b"/>
+<text x="433.65" y="426" font-size="13" fill="#172033">7.204 ms</text>
+<rect x="220" y="439" width="290.02" height="22" rx="4" fill="#16a34a"/>
+<text x="519.02" y="455" font-size="13" fill="#172033">10.209 ms</text>
+</g>
+</svg>

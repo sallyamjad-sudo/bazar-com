@@ -1,9 +1,10 @@
 import os
 import hmac
 import time
+import hashlib
 import requests
 
-from threading import Thread
+from threading import Thread, Lock
 from flask import Flask, jsonify, request, render_template
 
 try:
@@ -19,12 +20,97 @@ app = Flask(__name__)
 CATALOG_URL = os.getenv(
     "CATALOG_URL",
     "http://localhost:5001"
-)
+).rstrip("/")
+
+CATALOG_REPLICA_URL = os.getenv(
+    "CATALOG_REPLICA_URL",
+    ""
+).rstrip("/")
 
 ORDER_URL = os.getenv(
     "ORDER_URL",
     "http://localhost:5002"
-)
+).rstrip("/")
+
+ORDER_REPLICA_URL = os.getenv(
+    "ORDER_REPLICA_URL",
+    ""
+).rstrip("/")
+
+
+# Thread-safe round-robin state
+catalog_lock = Lock()
+catalog_index = 0
+
+
+def catalog_read(path, params=None):
+    global catalog_index
+
+    servers = [
+        ("primary", CATALOG_URL)
+    ]
+
+    if CATALOG_REPLICA_URL:
+        servers.append(
+            ("replica", CATALOG_REPLICA_URL)
+        )
+
+    # Select the next Catalog server
+    with catalog_lock:
+        index = catalog_index % len(servers)
+        catalog_index += 1
+
+    candidates = (
+        servers[index:] + servers[:index]
+    )
+
+    # Try another server if the first one is unavailable
+    for position, (worker, base_url) in enumerate(candidates):
+        last_server = position == len(candidates) - 1
+
+        try:
+            kwargs = {"timeout": 5}
+
+            if params is not None:
+                kwargs["params"] = params
+
+            response = requests.get(
+                f"{base_url}{path}",
+                **kwargs
+            )
+
+            if (
+                response.status_code in (500, 502, 503, 504)
+                and not last_server
+            ):
+                continue
+
+            return response, worker
+
+        except requests.exceptions.RequestException:
+            if last_server:
+                raise
+
+
+# Assign purchases to a stable Order worker
+def select_order_server(data):
+    request_id = data.get("request_id")
+
+    if (
+        not ORDER_REPLICA_URL
+        or not isinstance(request_id, str)
+        or not request_id.strip()
+    ):
+        return ORDER_URL
+
+    digest = hashlib.sha256(
+        request_id.strip().encode("utf-8")
+    ).digest()
+
+    if digest[0] % 2 == 0:
+        return ORDER_URL
+
+    return ORDER_REPLICA_URL
 
 
 # Cache configuration
@@ -68,6 +154,12 @@ def system_health():
         "catalog": CATALOG_URL,
         "order": ORDER_URL
     }
+
+    if CATALOG_REPLICA_URL:
+        services["catalog-replica"] = CATALOG_REPLICA_URL
+
+    if ORDER_REPLICA_URL:
+        services["order-replica"] = ORDER_REPLICA_URL
 
     results = {}
 
@@ -201,15 +293,17 @@ def get_books(topic=None):
         if topic:
             params["topic"] = topic
 
-        response = requests.get(
-            f"{CATALOG_URL}/books",
-            params=params,
-            timeout=5
+        response, worker = catalog_read(
+            "/books",
+            params=params
         )
 
         response.raise_for_status()
 
-        return jsonify(response.json()), 200
+        result = jsonify(response.json())
+        result.headers["X-Catalog-Worker"] = worker
+
+        return result, 200
 
     except requests.exceptions.RequestException:
         return jsonify({
@@ -226,18 +320,18 @@ def get_book(book_id):
         book_cache.lookup(book_id)
     )
 
-    # Return cached data without contacting Catalog
+    # Cache HIT: no backend request is required
     if cache_status == "HIT":
         result = jsonify(cached_book)
         result.headers["X-Cache"] = "HIT"
+        result.headers["X-Catalog-Worker"] = "cache"
 
         return result, 200
 
     try:
-        # Cache miss or bypass: query Catalog
-        response = requests.get(
-            f"{CATALOG_URL}/books/{book_id}",
-            timeout=5
+        # Cache MISS or BYPASS: select a Catalog server
+        response, worker = catalog_read(
+            f"/books/{book_id}"
         )
 
         if response.status_code == 404:
@@ -254,7 +348,7 @@ def get_book(book_id):
                 "error": "Invalid response from Catalog"
             }), 502
 
-        # Store only valid cache-miss results
+        # Prevent invalidated results from repopulating the cache
         if cache_status == "MISS":
             book_cache.store(
                 book_id,
@@ -264,6 +358,7 @@ def get_book(book_id):
 
         result = jsonify(book)
         result.headers["X-Cache"] = cache_status
+        result.headers["X-Catalog-Worker"] = worker
 
         return result, 200
 
@@ -283,27 +378,43 @@ def purchase():
             "error": "Invalid JSON body"
         }), 400
 
+    order_url = select_order_server(data)
+
     try:
         response = requests.post(
-            f"{ORDER_URL}/orders",
+            f"{order_url}/orders",
             json=data,
-            timeout=10
+            timeout=45 if ORDER_REPLICA_URL else 10
         )
 
     except requests.exceptions.RequestException:
+        # Do not blindly retry purchases after network errors.
+        # The client should retry with the same request ID.
         return jsonify({
             "error": "Order service unavailable or result unknown"
         }), 503
 
     try:
-        result = response.json()
+        data = response.json()
 
     except ValueError:
         return jsonify({
             "error": "Invalid response from Order service"
         }), 502
 
-    return jsonify(result), response.status_code
+    result = jsonify(data)
+
+    # Expose the worker that actually processed the purchase
+    worker = getattr(
+        response,
+        "headers",
+        {}
+    ).get("X-Order-Worker")
+
+    if worker in ("primary", "replica"):
+        result.headers["X-Order-Worker"] = worker
+
+    return result, response.status_code
 
 
 # Register the cache with the primary Catalog before enabling it

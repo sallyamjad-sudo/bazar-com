@@ -1,0 +1,82 @@
+{
+    "cache_mode": "off",
+    "cold_lookup": {
+        "count": 7,
+        "average_ms": 16.223,
+        "median_ms": 15.851,
+        "min_ms": 9.13,
+        "max_ms": 29.81
+    },
+    "book_lookup": {
+        "count": 140,
+        "average_ms": 8.875,
+        "median_ms": 8.815,
+        "min_ms": 5.473,
+        "max_ms": 14.448
+    },
+    "purchase": {
+        "count": 28,
+        "average_ms": 217.208,
+        "median_ms": 201.433,
+        "min_ms": 137.021,
+        "max_ms": 468.043
+    },
+    "lookup_after_purchase": {
+        "count": 28,
+        "average_ms": 13.288,
+        "median_ms": 11.146,
+        "min_ms": 5.58,
+        "max_ms": 28.856
+    },
+    "price_update": {
+        "count": 7,
+        "average_ms": 41.701,
+        "median_ms": 40.296,
+        "min_ms": 33.626,
+        "max_ms": 49.985
+    },
+    "lookup_after_price_update": {
+        "count": 7,
+        "average_ms": 7.204,
+        "median_ms": 7.073,
+        "min_ms": 5.681,
+        "max_ms": 8.741
+    },
+    "query_cache_statuses": {
+        "BYPASS": 140
+    },
+    "catalog_workers": {
+        "replica": 70,
+        "primary": 70
+    },
+    "order_workers": {
+        "primary": 14,
+        "replica": 14
+    },
+    "initial_cache_stats": {
+        "blocked_books": 0,
+        "bypasses": 0,
+        "enabled": false,
+        "entries": 0,
+        "hit_rate": 0.0,
+        "hits": 0,
+        "invalidations": 0,
+        "misses": 0,
+        "ready": false
+    },
+    "final_cache_stats": {
+        "blocked_books": 0,
+        "bypasses": 224,
+        "enabled": false,
+        "entries": 0,
+        "hit_rate": 0.0,
+        "hits": 0,
+        "invalidations": 0,
+        "misses": 0,
+        "ready": false
+    },
+    "initial_stock": 70,
+    "final_stock": 42,
+    "catalog_consistency": "PASS",
+    "cache_consistency": "PASS"
+}
